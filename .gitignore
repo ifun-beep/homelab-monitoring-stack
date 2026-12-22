@@ -1,0 +1,22 @@
+# Local environment secrets (never commit real webhooks or passwords)
+.env
+*.local.env
+
+# Runtime data & local backups
+backups/
+*.tar.gz
+*.log
+*.tmp
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python cache (for upcoming diagnostic scripts)
+__pycache__/
+*.py[cod]
+.venv/

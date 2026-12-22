@@ -1,0 +1,31 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: "homelab"
+    monitor: "homelab-prometheus"
+
+# Alerting and rule_files will be wired up on Day 4 once Alertmanager is added.
+
+scrape_configs:
+  # Monitor Prometheus itself so we can catch scrape slowdowns or config reloads
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels:
+          service: "prometheus"
+
+  # Linux host metrics (CPU, memory, disk space, load average, network interfaces)
+  - job_name: "node-exporter"
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels:
+          role: "docker-host"
+
+  # Per-container CPU, memory, and I/O metrics
+  - job_name: "cadvisor"
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels:
+          role: "container-runtime"
