@@ -22,3 +22,26 @@ A running log of what I built each day, small issues I ran into, and decisions I
 ### Next Up (Day 2)
 - Add Grafana to the stack with automated provisioning (datasource + dashboards loaded from files instead of manual UI clicking).
 - Build a clean Host Overview dashboard covering CPU, RAM, disk usage, load average, and container resource consumption.
+
+---
+
+## Day 2 — Grafana Provisioning & Host Overview Dashboard
+
+**Goal:** Add Grafana to the stack with zero manual UI setup required on a fresh deploy, and document the day-to-day admin workflow in an SOP.
+
+### What I Did
+- Added `grafana/grafana:11.4.0` to `docker-compose.yml`, wired to wait on `prometheus` (`condition: service_healthy`) and bound to `127.0.0.1:3000`.
+- Disabled public sign-ups (`GF_USERS_ALLOW_SIGN_UP=false`) and telemetry/update checks via environment variables.
+- Added provisioned datasource config (`grafana/provisioning/datasources/prometheus.yml`) with an explicit `uid: prometheus` and file-based dashboard provider (`grafana/provisioning/dashboards/dashboards.yml`).
+- Built `grafana/dashboards/homelab-host-overview.json` covering host uptime, CPU %, memory %, root disk %, load average, physical NIC traffic, per-container CPU & memory working set, and a live Prometheus target health strip.
+- Wrote `docs/sops/grafana-setup-and-backup.md` covering SSH tunnel access, admin password rotation, exporting UI edits back to Git, and safe SQLite DB backups.
+
+### Things That Tripped Me Up / Notes
+- **Explicit datasource UID matters:** If you omit `uid: prometheus` in the datasource provisioning YAML, Grafana generates a random UID on every fresh install, which makes provisioned dashboard JSON fail with *"Datasource not found"*. Setting `uid: prometheus` in both the datasource YAML and every panel fixes that permanently.
+- **Filtering out Docker virtual interfaces:** On a Docker host, `node_network_receive_bytes_total` includes every `veth*`, `docker0`, and `br-*` bridge interface, which double-counts container traffic. Filtering with `device!~"lo|veth.*|docker.*|br-.*"` keeps the network graph focused on actual physical NICs.
+- **Container memory metric choice:** Used `container_memory_working_set_bytes` instead of `container_memory_usage_bytes` because `usage_bytes` includes reclaimable page cache and makes containers look like they're about to OOM when they're actually fine.
+- **Admin password env var behavior:** Documented in the SOP that `GF_SECURITY_ADMIN_PASSWORD` only applies on first DB initialization — rotating it later requires `grafana cli admin reset-admin-password` or the UI.
+
+### Next Up (Day 3)
+- Add Prometheus Blackbox Exporter to probe external/internal HTTP(S) endpoints, TCP ports, ICMP ping, and SSL certificate expiry.
+- Build a second Grafana dashboard for Network & Endpoint uptime/latency.

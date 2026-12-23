@@ -13,22 +13,23 @@ I wanted to stop guessing and build a real, reproducible monitoring setup from s
 I'm building and documenting this stack incrementally over 7 days so each layer is tested before moving on:
 
 - [x] **Day 1:** Core stack (`docker-compose.yml`), Prometheus, Node Exporter, cAdvisor, network layout, and initial docs
-- [ ] **Day 2:** Grafana with provisioned datasources & host overview dashboard-as-code
+- [x] **Day 2:** Grafana with provisioned datasources & host overview dashboard-as-code
 - [ ] **Day 3:** Network & endpoint probing with Blackbox Exporter (HTTP, TCP, ICMP, SSL expiry)
 - [ ] **Day 4:** Alertmanager + practical alert rules (disk space, host down, container restarts, expiring certs)
 - [ ] **Day 5:** Bash & Python diagnostic scripts (morning health check, SSL checker, automated backups)
 - [ ] **Day 6:** Incident response runbooks, simulated postmortem, and GitHub Actions config validation
 - [ ] **Day 7:** Security hardening checklist, troubleshooting FAQ, and `v1.0.0` release
 
-## What's Running Today (Day 1)
+## What's Running Today (Day 2)
 
 | Service | Image | Purpose | Exposed on Host? |
 | :--- | :--- | :--- | :--- |
 | **Prometheus** | `prom/prometheus:v2.55.1` | Scrapes and stores time-series metrics (15d retention) | `127.0.0.1:9090` |
+| **Grafana** | `grafana/grafana:11.4.0` | Dashboards & visualization (auto-provisioned from Git) | `127.0.0.1:3000` |
 | **Node Exporter** | `prom/node-exporter:v1.8.2` | Collects Linux host CPU, RAM, disk, and NIC stats | Internal only (`monitoring-net`) |
 | **cAdvisor** | `gcr.io/cadvisor/cadvisor:v0.49.1` | Tracks per-container CPU, memory, and disk I/O | Internal only (`monitoring-net`) |
 
-Keeping exporters on an internal Docker bridge network instead of publishing every port to `0.0.0.0` was intentional — only Prometheus needs to reach them, and binding Prometheus to `127.0.0.1` by default avoids accidentally exposing metrics on the LAN before firewall rules or a reverse proxy are in place.
+Keeping exporters on an internal Docker bridge network instead of publishing every port to `0.0.0.0` was intentional — only Prometheus needs to reach them, and binding Prometheus and Grafana to `127.0.0.1` by default avoids accidentally exposing UIs on the LAN before firewall rules or a reverse proxy are in place.
 
 ## Quick Start
 
@@ -42,7 +43,7 @@ Keeping exporters on an internal Docker bridge network instead of publishing eve
 git clone https://github.com/ifun-beep/homelab-monitoring-stack.git
 cd homelab-monitoring-stack
 
-# Copy the sample environment file and tweak values if needed
+# Copy the sample environment file and set your Grafana admin password
 cp .env.example .env
 
 # Validate the compose file before starting
@@ -52,25 +53,27 @@ docker compose config --quiet
 docker compose up -d
 ```
 
-### Verify Targets
+### Verify Services & Dashboards
 
-Check that all containers are up:
+Check that all containers are up and healthy:
 
 ```bash
 docker compose ps
 ```
 
-If you're running this on a headless lab server, forward port `9090` over SSH to check the Prometheus UI safely from your workstation:
+If you're running this on a headless lab server, forward ports `9090` and `3000` over SSH to check Prometheus and Grafana safely from your workstation:
 
 ```bash
-ssh -L 9090:127.0.0.1:9090 user@your-lab-server
+ssh -L 9090:127.0.0.1:9090 -L 3000:127.0.0.1:3000 user@your-lab-server
 ```
 
-Then open `http://localhost:9090/targets` — you should see `prometheus`, `node-exporter`, and `cadvisor` all reporting `UP`.
+- **Prometheus:** `http://localhost:9090/targets` — `prometheus`, `node-exporter`, and `cadvisor` should all report `UP`.
+- **Grafana:** `http://localhost:3000` — log in with the credentials from `.env`, then open **Dashboards → Homelab → Homelab Host & Container Overview**.
 
 ## Documentation
 
 - [Architecture & Network Layout](docs/architecture.md) — service topology, port allocations, and design choices
+- [Grafana Setup & Backup SOP](docs/sops/grafana-setup-and-backup.md) — first-time login, password rotation, exporting dashboards, and manual DB backups
 - [Lab Journal](docs/lab-journal.md) — day-by-day build notes, things that tripped me up, and fixes
 
 ## License

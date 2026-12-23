@@ -65,6 +65,36 @@ services:
       - TZ=${TZ:-America/Vancouver}
     # Scraped internally on port 8080 by Prometheus.
 
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: homelab-grafana
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - monitoring-net
+    environment:
+      - TZ=${TZ:-America/Vancouver}
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-change-me-on-first-login}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
 networks:
   monitoring-net:
     name: homelab-monitoring-net
@@ -73,3 +103,5 @@ networks:
 volumes:
   prometheus_data:
     name: homelab-prometheus-data
+  grafana_data:
+    name: homelab-grafana-data
