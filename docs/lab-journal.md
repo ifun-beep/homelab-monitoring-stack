@@ -45,3 +45,25 @@ A running log of what I built each day, small issues I ran into, and decisions I
 ### Next Up (Day 3)
 - Add Prometheus Blackbox Exporter to probe external/internal HTTP(S) endpoints, TCP ports, ICMP ping, and SSL certificate expiry.
 - Build a second Grafana dashboard for Network & Endpoint uptime/latency.
+
+---
+
+## Day 3 — Network & Endpoint Probing (Blackbox Exporter + Dashboard)
+
+**Goal:** Monitor whether internal services and external endpoints are actually reachable from the outside (HTTP, TCP, ICMP, and SSL cert expiry), not just whether the containers happen to be running.
+
+### What I Did
+- Added `prom/blackbox-exporter:v0.25.0` to `docker-compose.yml` on the internal `monitoring-net` bridge (no host port exposed) with `cap_add: [NET_RAW]` and a `/health` healthcheck.
+- Created `blackbox/blackbox.yml` with four probe modules: `http_2xx` (general HTTP/HTTPS reachability), `https_2xx_tls` (strict HTTPS + SSL cert expiry checks), `tcp_connect` (raw port checks), and `icmp` (ping).
+- Wired five new jobs into `prometheus/prometheus.yml`: a self-scrape for `blackbox-exporter` plus `blackbox-http`, `blackbox-ssl`, `blackbox-tcp`, and `blackbox-icmp` using the standard `__param_target` relabeling pattern.
+- Built `grafana/dashboards/homelab-network-endpoints.json` (`Homelab Network & Endpoints`) showing passing/failing probe counts, soonest SSL cert expiry, average latency, an UP/DOWN endpoint grid, SSL days-remaining bar gauge, HTTP/ICMP/TCP latency graphs, and an HTTP phase breakdown (DNS, connect, TLS, processing).
+
+### Things That Tripped Me Up / Notes
+- **ICMP needs `NET_RAW` in Docker:** Without `cap_add: [NET_RAW]` on the Blackbox Exporter container, `icmp` probes fail with a permission error when trying to open raw sockets. Adding just `NET_RAW` (instead of running the whole container `privileged: true`) keeps the blast radius small.
+- **Forcing IPv4 (`preferred_ip_protocol: "ip4"`):** Default Docker bridge networks don't have IPv6 routing enabled. If you leave IP protocol detection on default (`ip6`), probes to dual-stack hosts like Cloudflare or GitHub can time out trying IPv6 first. Setting `preferred_ip_protocol: "ip4"` avoids flaky false alarms.
+- **Healthcheck path difference:** Prometheus uses `/-/healthy`, Grafana uses `/api/health`, and Blackbox Exporter uses `/health`. Easy to copy-paste the wrong one and wonder why the container stays `unhealthy`.
+- **Separate SSL job:** Splitting `blackbox-ssl` onto a `60s` scrape interval keeps TLS cert expiry tracking clean on the dashboard without duplicating every HTTP probe target.
+
+### Next Up (Day 4)
+- Add Alertmanager to the stack and wire up `alerting` + `rule_files` in `prometheus/prometheus.yml`.
+- Write practical alert rules for host resources, container restarts, down endpoints, and expiring SSL certs, plus Prometheus `promtool` unit tests.

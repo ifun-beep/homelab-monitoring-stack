@@ -2,16 +2,18 @@
 
 This document tracks how the services fit together, which ports are used, and why the stack is wired up the way it is. I'll update it as new components (Blackbox Exporter, Alertmanager) get added over the next few days.
 
-## High-Level Data Flow (Day 2)
+## High-Level Data Flow (Day 3)
 
 ```mermaid
 flowchart LR
     Host["Linux Host (/proc, /sys, /rootfs)"] --> NodeExp["node-exporter :9100"]
     Docker["Docker Engine (/var/lib/docker)"] --> cAdvisor["cadvisor :8080"]
+    Targets["HTTP(S) / TCP / ICMP Targets"] <-->|"Active probes"| Blackbox["blackbox-exporter :9115"]
 
     subgraph DockerNet["Docker Bridge: homelab-monitoring-net"]
         NodeExp -->|"HTTP /metrics (15s)"| Prom["Prometheus :9090"]
         cAdvisor -->|"HTTP /metrics (30s)"| Prom
+        Blackbox -->|"HTTP /probe (30s-60s)"| Prom
         Grafana["Grafana :3000"] -->|"PromQL queries"| Prom
     end
 
@@ -29,11 +31,12 @@ flowchart LR
 | Grafana | `homelab-grafana` | `3000` | `127.0.0.1:3000` | HTTP | Dashboards UI; datasource and dashboards auto-provisioned from Git |
 | Node Exporter | `homelab-node-exporter` | `9100` | None | HTTP | Scraped internally over `homelab-monitoring-net` |
 | cAdvisor | `homelab-cadvisor` | `8080` | None | HTTP | Scraped internally; `30s` interval to keep overhead low |
+| Blackbox Exporter | `homelab-blackbox-exporter` | `9115` | None | HTTP / ICMP | Scraped internally; granted `NET_RAW` so ICMP ping probes work |
 
 ## Design Decisions
 
 1. **Pinned image tags instead of `:latest`**
-   Using `:latest` is fine for a quick test, but it's a classic way to wake up to a broken stack after a routine pull. Pinning exact versions (`v2.55.1`, `11.4.0`, `v1.8.2`, `v0.49.1`) makes upgrades deliberate and rollback straightforward.
+   Using `:latest` is fine for a quick test, but it's a classic way to wake up to a broken stack after a routine pull. Pinning exact versions (`v2.55.1`, `11.4.0`, `v1.8.2`, `v0.49.1`, `v0.25.0`) makes upgrades deliberate and rollback straightforward.
 
 2. **Internal-only exporters**
    Node Exporter and cAdvisor don't have authentication out of the box. Rather than exposing `:9100` and `:8080` on the host's LAN interface, they only listen inside the `homelab-monitoring-net` bridge network where Prometheus can reach them by service name.

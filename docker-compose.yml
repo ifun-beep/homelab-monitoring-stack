@@ -65,6 +65,28 @@ services:
       - TZ=${TZ:-America/Vancouver}
     # Scraped internally on port 8080 by Prometheus.
 
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: homelab-blackbox-exporter
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/blackbox_exporter/config.yml"
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    cap_add:
+      - NET_RAW
+    networks:
+      - monitoring-net
+    environment:
+      - TZ=${TZ:-America/Vancouver}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9115/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Internal-only prober; Prometheus queries it on port 9115 over monitoring-net.
+
   grafana:
     image: grafana/grafana:11.4.0
     container_name: homelab-grafana

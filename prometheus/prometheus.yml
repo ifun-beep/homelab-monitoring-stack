@@ -29,3 +29,88 @@ scrape_configs:
       - targets: ["cadvisor:8080"]
         labels:
           role: "container-runtime"
+
+  # Monitor Blackbox Exporter itself so we know if the prober goes down
+  - job_name: "blackbox-exporter"
+    static_configs:
+      - targets: ["blackbox-exporter:9115"]
+        labels:
+          service: "blackbox-exporter"
+
+  # HTTP/HTTPS endpoint availability & latency probes
+  - job_name: "blackbox-http"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - http://prometheus:9090/-/healthy
+          - http://grafana:3000/api/health
+          - https://github.com
+          - https://cloudflare.com
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Strict HTTPS probes for SSL certificate expiration tracking
+  - job_name: "blackbox-ssl"
+    metrics_path: /probe
+    params:
+      module: [https_2xx_tls]
+    scrape_interval: 60s
+    static_configs:
+      - targets:
+          - https://github.com
+          - https://cloudflare.com
+          - https://letsencrypt.org
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # TCP port reachability (upstream DNS + internal stack ports)
+  - job_name: "blackbox-tcp"
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - 1.1.1.1:53
+          - 8.8.8.8:53
+          - prometheus:9090
+          - grafana:3000
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # ICMP ping checks for upstream network reachability
+  # Swap in your local router/gateway IP (e.g. 192.168.1.1) if you want LAN gateway ping too
+  - job_name: "blackbox-icmp"
+    metrics_path: /probe
+    params:
+      module: [icmp]
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - 1.1.1.1
+          - 8.8.8.8
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
