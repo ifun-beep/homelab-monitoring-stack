@@ -1,0 +1,231 @@
+rule_files:
+  - ../alerts/host.yml
+  - ../alerts/containers.yml
+  - ../alerts/network.yml
+
+evaluation_interval: 1m
+
+tests:
+  # 1. TargetDown fires after 2m and ignores a 1m blip
+  - interval: 1m
+    input_series:
+      - series: 'up{job="node-exporter", instance="node-exporter:9100"}'
+        values: '0 0 0 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: host
+              resource: target
+              job: node-exporter
+              instance: node-exporter:9100
+            exp_annotations:
+              summary: "Target node-exporter:9100 is down"
+              description: "Prometheus can't scrape node-exporter (node-exporter:9100) for over 2 minutes."
+
+  # 2. Disk space warning/critical fire properly and tmpfs is ignored
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{instance="srv-warn", mountpoint="/", fstype="ext4"}'
+        values: '100x8'
+      - series: 'node_filesystem_avail_bytes{instance="srv-warn", mountpoint="/", fstype="ext4"}'
+        values: '15x8'
+      - series: 'node_filesystem_size_bytes{instance="srv-crit", mountpoint="/var/lib/docker", fstype="ext4"}'
+        values: '100x8'
+      - series: 'node_filesystem_avail_bytes{instance="srv-crit", mountpoint="/var/lib/docker", fstype="ext4"}'
+        values: '7x8'
+      - series: 'node_filesystem_size_bytes{instance="srv-tmp", mountpoint="/tmp", fstype="tmpfs"}'
+        values: '100x8'
+      - series: 'node_filesystem_avail_bytes{instance="srv-tmp", mountpoint="/tmp", fstype="tmpfs"}'
+        values: '1x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostDiskSpaceCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: host
+              resource: disk
+              instance: srv-crit
+              mountpoint: /var/lib/docker
+              fstype: ext4
+            exp_annotations:
+              summary: "Disk space almost full on srv-crit (/var/lib/docker)"
+              description: "/var/lib/docker on srv-crit is 93.0% full (threshold: 90%)."
+      - eval_time: 6m
+        alertname: HostDiskSpaceLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: host
+              resource: disk
+              instance: srv-warn
+              mountpoint: /
+              fstype: ext4
+            exp_annotations:
+              summary: "Disk space getting low on srv-warn (/)"
+              description: "/ on srv-warn is 85.0% full (threshold: 80%)."
+          - exp_labels:
+              severity: warning
+              category: host
+              resource: disk
+              instance: srv-crit
+              mountpoint: /var/lib/docker
+              fstype: ext4
+            exp_annotations:
+              summary: "Disk space getting low on srv-crit (/var/lib/docker)"
+              description: "/var/lib/docker on srv-crit is 93.0% full (threshold: 80%)."
+
+  # 3. Host memory warning fires at 5m
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{instance="srv-mem-warn"}'
+        values: '1000x8'
+      - series: 'node_memory_MemAvailable_bytes{instance="srv-mem-warn"}'
+        values: '100x8'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HostHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: host
+              resource: memory
+              instance: srv-mem-warn
+            exp_annotations:
+              summary: "High memory usage on srv-mem-warn"
+              description: "Memory usage on srv-mem-warn is at 90.0% (threshold: 85%)."
+
+  # 4. Host memory critical fires at 2m
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{instance="srv-mem-crit"}'
+        values: '1000x6'
+      - series: 'node_memory_MemAvailable_bytes{instance="srv-mem-crit"}'
+        values: '40x6'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostMemoryCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: host
+              resource: memory
+              instance: srv-mem-crit
+            exp_annotations:
+              summary: "Memory almost exhausted on srv-mem-crit"
+              description: "Memory usage on srv-mem-crit is at 96.0% (threshold: 95%)."
+
+  # 5. ContainerHighMemory fires for limited container and skips unlimited (limit == 0)
+  - interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="app", instance="cadvisor:8080"}'
+        values: '900x8'
+      - series: 'container_spec_memory_limit_bytes{name="app", instance="cadvisor:8080"}'
+        values: '1000x8'
+      - series: 'container_memory_working_set_bytes{name="unlimited", instance="cadvisor:8080"}'
+        values: '900x8'
+      - series: 'container_spec_memory_limit_bytes{name="unlimited", instance="cadvisor:8080"}'
+        values: '0x8'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ContainerHighMemory
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: container
+              resource: memory
+              name: app
+              instance: cadvisor:8080
+            exp_annotations:
+              summary: "Container app is close to its memory limit"
+              description: "app is using 90.0% of its configured memory limit for over 5 minutes."
+
+  # 6. ContainerRestartingFrequently catches restart loops and ignores steady containers
+  - interval: 1m
+    input_series:
+      - series: 'container_start_time_seconds{name="flappy", instance="cadvisor:8080"}'
+        values: '100 200 300 400 400 400'
+      - series: 'container_start_time_seconds{name="steady", instance="cadvisor:8080"}'
+        values: '100x6'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ContainerRestartingFrequently
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: container
+              resource: restarts
+              name: flappy
+              instance: cadvisor:8080
+            exp_annotations:
+              summary: "Container flappy is restart-looping"
+              description: "flappy restarted 3 times in the last 15 minutes."
+
+  # 7. EndpointProbeFailed fires after 2m of probe_success == 0
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-http", instance="https://down.example"}'
+        values: '0 0 0 0'
+      - series: 'probe_success{job="blackbox-http", instance="https://ok.example"}'
+        values: '1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: EndpointProbeFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: network
+              resource: endpoint
+              job: blackbox-http
+              instance: https://down.example
+            exp_annotations:
+              summary: "Endpoint probe failed: https://down.example"
+              description: "Blackbox job blackbox-http failed to reach https://down.example for over 2 minutes."
+
+  # 8. SslCertExpiringSoon fires at 12m (time() == 720) for 20-day cert and ignores 60-day cert
+  - interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ssl", instance="https://warn.example"}'
+        values: '1728720x15'
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ssl", instance="https://healthy.example"}'
+        values: '5184720x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: SslCertExpiringSoon
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: network
+              resource: ssl
+              job: blackbox-ssl
+              instance: https://warn.example
+            exp_annotations:
+              summary: "SSL cert expiring soon for https://warn.example"
+              description: "The TLS certificate for https://warn.example expires in about 20 days."
+
+  # 9. SslCertExpiringCritical fires at 6m (time() == 360) for 5-day cert and ignores 60-day cert
+  - interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ssl", instance="https://crit.example"}'
+        values: '432360x10'
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-ssl", instance="https://healthy.example"}'
+        values: '5184720x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SslCertExpiringCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: network
+              resource: ssl
+              job: blackbox-ssl
+              instance: https://crit.example
+            exp_annotations:
+              summary: "SSL cert expires very soon (or expired) for https://crit.example"
+              description: "The TLS certificate for https://crit.example has 5 days left."

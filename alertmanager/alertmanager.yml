@@ -1,0 +1,59 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: "homelab-default"
+  group_by: ["alertname", "category", "instance"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity = "critical"
+      receiver: "homelab-critical"
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers:
+        - severity = "warning"
+      receiver: "homelab-warning"
+      repeat_interval: 6h
+
+inhibit_rules:
+  # Silence warnings when a critical alert is already firing for the same host/resource
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"
+    equal: ["instance", "resource"]
+
+  # If a scrape target is completely down, suppress follow-on warnings for that instance
+  - source_matchers:
+      - alertname = "TargetDown"
+    target_matchers:
+      - severity = "warning"
+    equal: ["instance"]
+
+# Receivers start with no external webhook URLs so Alertmanager boots cleanly out of the box
+# and displays firing alerts in its web UI (http://localhost:9093).
+#
+# Heads-up: Alertmanager does NOT expand ${ENV_VARS} inside this file.
+# When you're ready to wire up real notifications, paste your webhook URL directly into a
+# local (gitignored) copy or inject it with envsubst at deploy time.
+receivers:
+  - name: "homelab-default"
+    # webhook_configs:
+    #   - url: "http://example-webhook.local/default"
+    #     send_resolved: true
+
+  - name: "homelab-warning"
+    # discord_configs:
+    #   - webhook_url: "https://discord.com/api/webhooks/YOUR_ID/YOUR_TOKEN"
+    #     send_resolved: true
+
+  - name: "homelab-critical"
+    # discord_configs:
+    #   - webhook_url: "https://discord.com/api/webhooks/YOUR_ID/YOUR_TOKEN"
+    #     send_resolved: true
+    # webhook_configs:
+    #   - url: "https://ntfy.sh/your-private-topic"
+    #     send_resolved: true

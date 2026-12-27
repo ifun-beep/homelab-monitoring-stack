@@ -1,0 +1,46 @@
+groups:
+  - name: homelab_network_alerts
+    rules:
+      - alert: EndpointProbeFailed
+        expr: probe_success == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: network
+          resource: endpoint
+        annotations:
+          summary: "Endpoint probe failed: {{ $labels.instance }}"
+          description: "Blackbox job {{ $labels.job }} failed to reach {{ $labels.instance }} for over 2 minutes."
+
+      - alert: EndpointSlowResponse
+        expr: probe_duration_seconds{job="blackbox-http"} > 2
+        for: 5m
+        labels:
+          severity: warning
+          category: network
+          resource: latency
+        annotations:
+          summary: "Slow HTTP response from {{ $labels.instance }}"
+          description: "{{ $labels.instance }} has been taking {{ $value | printf \"%.2f\" }}s to respond for over 5 minutes."
+
+      - alert: SslCertExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 30 and (probe_ssl_earliest_cert_expiry - time()) > 0
+        for: 10m
+        labels:
+          severity: warning
+          category: network
+          resource: ssl
+        annotations:
+          summary: "SSL cert expiring soon for {{ $labels.instance }}"
+          description: "The TLS certificate for {{ $labels.instance }} expires in about {{ $value | printf \"%.0f\" }} days."
+
+      - alert: SslCertExpiringCritical
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 7
+        for: 5m
+        labels:
+          severity: critical
+          category: network
+          resource: ssl
+        annotations:
+          summary: "SSL cert expires very soon (or expired) for {{ $labels.instance }}"
+          description: "The TLS certificate for {{ $labels.instance }} has {{ $value | printf \"%.0f\" }} days left."

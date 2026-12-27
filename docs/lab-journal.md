@@ -67,3 +67,25 @@ A running log of what I built each day, small issues I ran into, and decisions I
 ### Next Up (Day 4)
 - Add Alertmanager to the stack and wire up `alerting` + `rule_files` in `prometheus/prometheus.yml`.
 - Write practical alert rules for host resources, container restarts, down endpoints, and expiring SSL certs, plus Prometheus `promtool` unit tests.
+
+---
+
+## Day 4 — Alertmanager, Practical Alert Rules & Unit Tests
+
+**Goal:** Turn raw metrics and probes into actionable alerts with sane thresholds, low alert fatigue, and `promtool` unit tests you can run before rolling changes out.
+
+### What I Did
+- Added `prom/alertmanager:v0.27.0` to `docker-compose.yml` bound to `127.0.0.1:9093` with a `homelab-alertmanager-data` volume and a `/-/healthy` healthcheck, and added `ALERTMANAGER_PORT=9093` to `.env.example`.
+- Created `alertmanager/alertmanager.yml` with separate `warning` (`6h` repeat) and `critical` (`1h` repeat, faster `10s` group wait) routes, plus inhibition rules to quiet duplicate warnings.
+- Wired `alerting`, `rule_files: ["/etc/prometheus/alerts/*.yml"]`, and an `alertmanager` self-scrape job into `prometheus/prometheus.yml`, and mounted `./prometheus/alerts` read-only into Prometheus.
+- Wrote 14 alert rules split across `prometheus/alerts/host.yml` (targets, CPU, RAM, disk, 24h fill prediction), `prometheus/alerts/containers.yml` (memory limit %, CPU, restart loops), and `prometheus/alerts/network.yml` (failed probes, slow HTTP, SSL expiry at 30d and 7d).
+- Added `prometheus/tests/alerts_test.yml` with 9 `promtool test rules` cases covering blip filtering, `tmpfs` exclusions, unlimited containers, restart loops, down endpoints, and SSL expiry thresholds.
+
+### Things That Tripped Me Up / Notes
+- **Alertmanager doesn't expand `${ENV}` variables:** Unlike Docker Compose, Alertmanager treats `${WEBHOOK_URL}` as a literal string and fails startup validation on invalid URLs. Left the webhook/Discord blocks commented out so the stack boots cleanly out of the box and you can paste real URLs into a local override or run `envsubst` when deploying.
+- **Containers without memory limits report `0`:** cAdvisor emits `container_spec_memory_limit_bytes == 0` when a container has no `--memory` cap. Adding `and container_spec_memory_limit_bytes{name!=""} > 0` stops `ContainerHighMemory` from dividing by zero or firing bogus alerts.
+- **Stopping warning noise with a shared `resource` label:** Tagging every rule with `resource` (`cpu`, `memory`, `disk`, `ssl`, etc.) lets Alertmanager inhibit `HostHighMemoryUsage` when `HostMemoryCritical` is already firing for the same host — and muting warnings on `TargetDown` keeps one unplugged box from spamming half a dozen follow-on alerts.
+- **`promtool test rules` clock starts at epoch `0`:** When testing `time()`-based expressions like `SslCertExpiringSoon`, `eval_time: 12m` means `time() == 720`, so test cert timestamps have to be written relative to that (e.g., `20 * 86400 + 720 = 1728720` for 20 days left).
+
+### Next Up (Day 5)
+- Build practical Bash and Python sysadmin scripts (`lab-healthcheck.sh`, `check-ssl-certs.py`, `backup-monitoring.sh`, `test-alerts.sh`) and a handy `Makefile`.

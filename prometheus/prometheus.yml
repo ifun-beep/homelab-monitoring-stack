@@ -5,7 +5,13 @@ global:
     environment: "homelab"
     monitor: "homelab-prometheus"
 
-# Alerting and rule_files will be wired up on Day 4 once Alertmanager is added.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - "/etc/prometheus/rules/*.yml"
 
 scrape_configs:
   # Monitor Prometheus itself so we can catch scrape slowdowns or config reloads
@@ -29,6 +35,13 @@ scrape_configs:
       - targets: ["cadvisor:8080"]
         labels:
           role: "container-runtime"
+
+  # Monitor Alertmanager itself so we catch broken reloads or downtime
+  - job_name: "alertmanager"
+    static_configs:
+      - targets: ["alertmanager:9093"]
+        labels:
+          service: "alertmanager"
 
   # Monitor Blackbox Exporter itself so we know if the prober goes down
   - job_name: "blackbox-exporter"

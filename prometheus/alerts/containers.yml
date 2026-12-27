@@ -1,0 +1,36 @@
+groups:
+  - name: homelab_container_alerts
+    rules:
+      # Guard against limit == 0 because cAdvisor reports 0 for containers without a memory limit
+      - alert: ContainerHighMemory
+        expr: (container_memory_working_set_bytes{name!=""} / container_spec_memory_limit_bytes{name!=""}) * 100 > 85 and container_spec_memory_limit_bytes{name!=""} > 0
+        for: 5m
+        labels:
+          severity: warning
+          category: container
+          resource: memory
+        annotations:
+          summary: "Container {{ $labels.name }} is close to its memory limit"
+          description: "{{ $labels.name }} is using {{ $value | printf \"%.1f\" }}% of its configured memory limit for over 5 minutes."
+
+      - alert: ContainerHighCpu
+        expr: rate(container_cpu_usage_seconds_total{name!=""}[5m]) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: container
+          resource: cpu
+        annotations:
+          summary: "Container {{ $labels.name }} has high CPU usage"
+          description: "{{ $labels.name }} has been averaging {{ $value | printf \"%.1f\" }}% CPU for over 5 minutes."
+
+      - alert: ContainerRestartingFrequently
+        expr: changes(container_start_time_seconds{name!=""}[15m]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+          category: container
+          resource: restarts
+        annotations:
+          summary: "Container {{ $labels.name }} is restart-looping"
+          description: "{{ $labels.name }} restarted {{ $value | printf \"%.0f\" }} times in the last 15 minutes."
