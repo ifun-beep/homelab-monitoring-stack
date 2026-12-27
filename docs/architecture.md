@@ -32,7 +32,7 @@ flowchart LR
 | Component | Container Name | Internal Port | Host Binding | Protocol | Notes |
 | :--- | :--- | :---: | :--- | :---: | :--- |
 | Prometheus | `homelab-prometheus` | `9090` | `127.0.0.1:9090` | HTTP | Web UI, PromQL API, and alert rule evaluation; `--web.enable-lifecycle` enabled |
-| Alertmanager | `homelab-alertmanager` | `9093` | `127.0.0.1:9093` | HTTP | Groups, inhibits, and routes alerts; runs clean in `local-only` mode by default |
+| Alertmanager | `homelab-alertmanager` | `9093` | `127.0.0.1:9093` | HTTP | Groups, inhibits, and routes alerts; runs clean with `homelab-default` receiver out of the box |
 | Grafana | `homelab-grafana` | `3000` | `127.0.0.1:3000` | HTTP | Dashboards UI; datasource and dashboards auto-provisioned from Git |
 | Node Exporter | `homelab-node-exporter` | `9100` | None | HTTP | Scraped internally over `homelab-monitoring-net` |
 | cAdvisor | `homelab-cadvisor` | `8080` | None | HTTP | Scraped internally; `30s` interval to keep overhead low |
@@ -59,4 +59,4 @@ flowchart LR
    Instead of manually clicking through Grafana's UI to add Prometheus and import dashboards, everything under `grafana/provisioning/` and `grafana/dashboards/` is mounted read-only. If I wipe the host or move to a new VM, `docker compose up -d` brings the exact same dashboards back in seconds.
 
 7. **Split alert rules, inhibition labels, and `promtool` unit tests**
-   Rules live in three focused files under `prometheus/rules/` (`host-alerts.yml`, `container-alerts.yml`, `network-alerts.yml`) so they're easy to read and tweak. Every rule carries `severity`, `category`, and `resource` labels — that lets Alertmanager cleanly mute warning alerts when a critical alert fires for the exact same `resource` and `instance` (for example, hiding `HostDiskSpaceWarning` once `HostDiskSpaceCritical` kicks in). Unit tests in `prometheus/tests/alert-rules.test.yml` catch broken PromQL or sloppy `for:` windows before anything gets deployed.
+   Rules live in three focused files under `prometheus/alerts/` (`host.yml`, `containers.yml`, `network.yml`) so they're easy to read and tweak. Every rule carries `severity`, `category`, and `resource` labels — that lets Alertmanager cleanly mute warning alerts when a critical alert fires for the exact same `resource` and `instance` (for example, hiding `HostDiskSpaceLow` once `HostDiskSpaceCritical` kicks in). Unit tests in `prometheus/tests/alerts_test.yml` catch broken PromQL or sloppy `for:` windows before anything gets deployed.

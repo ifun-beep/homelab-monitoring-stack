@@ -70,7 +70,7 @@ ssh -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 -L 3000:127.0.0.1:3000 user@yo
 ```
 
 - **Prometheus:** `http://localhost:9090/targets` — `prometheus`, `alertmanager`, `node-exporter`, `cadvisor`, `blackbox-exporter`, and the `blackbox-*` probe jobs should all report `UP`. Check `http://localhost:9090/alerts` to see loaded host, container, and network rules.
-- **Alertmanager:** `http://localhost:9093` — defaults to a `local-only` receiver so it runs cleanly out of the box with zero fake webhook URLs. Uncomment the examples in `alertmanager/alertmanager.yml` when you're ready to wire up Discord, Slack, ntfy, or email.
+- **Alertmanager:** `http://localhost:9093` — defaults to a `homelab-default` receiver so it runs cleanly out of the box with zero fake webhook URLs. Uncomment the examples in `alertmanager/alertmanager.yml` when you're ready to wire up Discord, Slack, ntfy, or email.
 - **Grafana:** `http://localhost:3000` — log in with the credentials from `.env`, then open **Dashboards → Homelab → Homelab Host & Container Overview** or **Homelab Network & Endpoints**.
 
 ### Run Alert Rule Unit Tests
@@ -78,14 +78,14 @@ ssh -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 -L 3000:127.0.0.1:3000 user@yo
 If you have `promtool` installed locally:
 
 ```bash
-promtool test rules prometheus/tests/alert-rules.test.yml
+promtool test rules prometheus/tests/alerts_test.yml
 ```
 
 Or run it using the same Prometheus container image (mount `prometheus/` read-only):
 
 ```bash
 docker run --rm --entrypoint promtool -v "$PWD/prometheus:/etc/prometheus:ro" \
-  prom/prometheus:v2.55.1 test rules /etc/prometheus/tests/alert-rules.test.yml
+  prom/prometheus:v2.55.1 test rules /etc/prometheus/tests/alerts_test.yml
 ```
 
 ## Documentation
