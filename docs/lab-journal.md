@@ -89,3 +89,25 @@ A running log of what I built each day, small issues I ran into, and decisions I
 
 ### Next Up (Day 5)
 - Build practical Bash and Python sysadmin scripts (`lab-healthcheck.sh`, `check-ssl-certs.py`, `backup-monitoring.sh`, `test-alerts.sh`) and a handy `Makefile`.
+
+---
+
+## Day 5 — Sysadmin Diagnostic Scripts & Makefile
+
+**Goal:** Cut down on typing long `docker compose` / `curl` commands every morning by wrapping health checks, SSL checks, backups, and alert smoke tests into small scripts and a `Makefile`.
+
+### What I Did
+- Added `scripts/lab-healthcheck.sh` to check all 6 containers, hit Prometheus/Alertmanager/Grafana health endpoints, query `/api/v1/targets` and `/api/v1/alerts` with `python3` (no `jq` dependency needed), and print a quick host disk/RAM/load snapshot.
+- Added `scripts/check-ssl-certs.py` using only the Python standard library (`ssl`, `socket`, `datetime`, `urllib.parse`). By default it parses the `https://` targets straight out of the `blackbox-ssl` job in `prometheus/prometheus.yml` so endpoints don't have to be listed in two places, and returns Nagios-style exit codes (`0` OK, `1` warn, `2` crit/error) plus an optional `--json` flag.
+- Added `scripts/backup-monitoring.sh` to archive `homelab-grafana-data` and `homelab-alertmanager-data` with `sha256sum` files and 7-day retention pruning (skipping `homelab-prometheus-data` unless `--include-prometheus` is passed). Added an `EXIT` trap so stopped containers always get started back up even if `tar` fails mid-run.
+- Added `scripts/test-alerts.sh` to run `promtool` / `amtool` validation (falling back to the pinned Docker images when local binaries aren't installed) and optionally fire a synthetic `HomelabTestAlert` with a 5-minute `endsAt` auto-resolve window.
+- Added a root `Makefile` with `make help`, `up`, `down`, `ps`, `logs`, `validate`, `test-rules`, `reload`, `health`, `ssl-check`, `backup`, and `test-alert`.
+- Updated `docs/sops/grafana-setup-and-backup.md` to point to `make backup` / `scripts/backup-monitoring.sh`.
+
+### Things That Tripped Me Up / Notes
+- **Leaving Grafana stopped if a backup fails:** In the Day 2 manual SOP, if `tar` errored out or someone hit Ctrl+C halfway through, Grafana stayed stopped. Using `STOPPED_SERVICES=()` with `trap restart_stopped_services EXIT` in `backup-monitoring.sh` guarantees stopped containers come back up on any exit.
+- **Avoiding extra CLI dependencies on a fresh Ubuntu box:** Ubuntu 24.04 ships with `python3` out of the box, whereas `jq` often isn't installed yet. Using inline `python3` for JSON parsing in `lab-healthcheck.sh` and pure-stdlib parsing in `check-ssl-certs.py` means all four scripts work without needing `pip install` or `apt install jq`.
+- **Making `test-alerts.sh --fire` safe to repeat:** Sending a test alert without `endsAt` leaves it firing in Alertmanager until you manually resolve it or wait out `resolve_timeout`. Setting `endsAt` to 5 minutes ahead lets you verify Discord/ntfy/UI routing and walk away cleanly.
+
+### Next Up (Day 6)
+- Write incident response runbooks under `docs/runbooks/`, add a realistic simulated disk-full postmortem, and set up a GitHub Actions workflow to validate configs on every push.

@@ -74,7 +74,13 @@ docker run --rm \
 docker compose start grafana
 ```
 
-Stopping Grafana briefly before archiving avoids copying a half-written SQLite WAL file. (This will be wrapped into an automated backup script with 7-day retention on Day 5.)
+Stopping Grafana briefly before archiving avoids copying a half-written SQLite WAL file. To automate this with SHA-256 checksums and 7-day retention (for both Grafana and Alertmanager), run:
+
+```bash
+make backup
+# or directly:
+./scripts/backup-monitoring.sh
+```
 
 ### Restore From Backup
 

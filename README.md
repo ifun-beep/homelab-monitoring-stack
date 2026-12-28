@@ -16,11 +16,11 @@ I'm building and documenting this stack incrementally over 7 days so each layer 
 - [x] **Day 2:** Grafana with provisioned datasources & host overview dashboard-as-code
 - [x] **Day 3:** Network & endpoint probing with Blackbox Exporter (HTTP, TCP, ICMP, SSL expiry) + Network & Endpoints dashboard
 - [x] **Day 4:** Alertmanager + practical alert rules (disk space, host down, container restarts, expiring certs) + `promtool` unit tests
-- [ ] **Day 5:** Bash & Python diagnostic scripts (morning health check, SSL checker, automated backups)
+- [x] **Day 5:** Bash & Python diagnostic scripts (morning health check, SSL checker, automated backups)
 - [ ] **Day 6:** Incident response runbooks, simulated postmortem, and GitHub Actions config validation
 - [ ] **Day 7:** Security hardening checklist, troubleshooting FAQ, and `v1.0.0` release
 
-## What's Running Today (Day 4)
+## What's Running Today (Day 5)
 
 | Service | Image | Purpose | Exposed on Host? |
 | :--- | :--- | :--- | :--- |
@@ -87,6 +87,21 @@ Or run it using the same Prometheus container image (mount `prometheus/` read-on
 docker run --rm --entrypoint promtool -v "$PWD/prometheus:/etc/prometheus:ro" \
   prom/prometheus:v2.55.1 test rules /etc/prometheus/tests/alerts_test.yml
 ```
+
+## Day-to-Day Scripts & Makefile
+
+Instead of memorizing long Docker and `curl` one-liners, the repo includes a `Makefile` and four small scripts under `scripts/`:
+
+| Command / Script | What it does |
+| :--- | :--- |
+| `make health` (`scripts/lab-healthcheck.sh`) | Checks container health, HTTP endpoints, Prometheus targets, firing alerts, and host disk/RAM/load |
+| `make ssl-check` (`scripts/check-ssl-certs.py`) | Checks TLS cert expiry directly from Python (reads `blackbox-ssl` targets in `prometheus/prometheus.yml` by default) |
+| `make backup` (`scripts/backup-monitoring.sh`) | Safely stops Grafana & Alertmanager, tars their volumes with `.sha256` checksums, and prunes backups older than 7 days |
+| `make test-alert` (`scripts/test-alerts.sh --fire`) | Sends a synthetic 5-minute `HomelabTestAlert` to Alertmanager to verify routing and webhook delivery |
+| `make validate` / `make test-rules` | Checks `docker compose config`, dashboard JSONs, `prometheus.yml`, `alertmanager.yml`, and runs `promtool` unit tests |
+| `make reload` | Hot-reloads Prometheus config and alert rules via `/-/reload` without restarting the container |
+
+Run `make help` to see all shortcuts (including `up`, `down`, `ps`, `logs`, and `restart`).
 
 ## Documentation
 
